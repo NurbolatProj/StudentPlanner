@@ -17,6 +17,7 @@ using StudentPlanner.Models;
 using StudentPlanner.Services.Business;
 using StudentPlanner.Services;
 using StudentPlanner.Services.Database;
+using StudentPlanner.Services.Focus;
 using StudentPlanner.Services.Interfaces;
 using Xunit;
 
@@ -333,6 +334,36 @@ public sealed class BackendIntegrationTests
         await verify.SaveChangesAsync();
         var courses = new EfCourseService(database.Factory, NullLogger<EfCourseService>.Instance, new FixedCurrentUserService("new-user"));
         Assert.Empty(await courses.GetCoursesAsync());
+    }
+
+    [Fact]
+    public async Task FocusHistoryMigrationBackfillsSortKeyAndRecoversOpenRows()
+    {
+        await using var database = await TestDatabase.OpenAtFocusSchemaAsync();
+        var start = new DateTimeOffset(2026, 11, 10, 8, 30, 0, TimeSpan.Zero);
+        await using (var beforeRecoveryMigration = await database.Factory.CreateDbContextAsync())
+        {
+            await beforeRecoveryMigration.Database.ExecuteSqlRawAsync(
+                "INSERT INTO FocusSessions (OwnerId, AssignmentId, StartTime, EndTime, ActualDurationSeconds, Type, Status) VALUES ('integration-user', NULL, '2026-11-10 08:30:00+00:00', NULL, 42, 0, 2)");
+            await beforeRecoveryMigration.Database.MigrateAsync();
+        }
+
+        await using (var verifyMigration = await database.Factory.CreateDbContextAsync())
+        {
+            var session = await verifyMigration.FocusSessions.SingleAsync();
+            Assert.InRange(Math.Abs(session.StartTimeUtcTicks - start.UtcDateTime.Ticks), 0, TimeSpan.TicksPerSecond);
+            Assert.Equal(string.Empty, session.AppInstanceId);
+            Assert.NotNull(session.EndTime);
+            Assert.Equal(FocusSessionStatus.Interrupted, session.Status);
+        }
+
+        var service = new FocusSessionService(database.Factory, TestUser, NullLogger<FocusSessionService>.Instance);
+        var stats = await service.GetStatisticsAsync(DateTimeOffset.UtcNow);
+        var recovered = Assert.Single(stats.RecentSessions);
+        Assert.Equal(FocusSessionStatus.Interrupted, recovered.Status);
+        Assert.Equal(42, recovered.ActualDurationSeconds);
+        Assert.NotNull(recovered.EndTime);
+        await service.DisposeAsync();
     }
 
     [Fact]
@@ -677,6 +708,19 @@ public sealed class BackendIntegrationTests
             var factory = new TestContextFactory(options);
             await using var db = await factory.CreateDbContextAsync();
             await db.Database.MigrateAsync("20261113112016_InitialCreate");
+            return new(connection, factory) { Options = options };
+        }
+
+        public static async Task<TestDatabase> OpenAtFocusSchemaAsync()
+        {
+            var connection = new SqliteConnection("Data Source=:memory:");
+            await connection.OpenAsync();
+            var options = new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options;
+            var factory = new TestContextFactory(options);
+            await using var db = await factory.CreateDbContextAsync();
+            await db.Database.MigrateAsync("20261114111616_AddFocusSessionsAndStudyCapacity");
+            db.Users.Add(NewIdentityUser("integration-user"));
+            await db.SaveChangesAsync();
             return new(connection, factory) { Options = options };
         }
 

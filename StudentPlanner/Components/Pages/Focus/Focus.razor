@@ -19,10 +19,10 @@
             <div class="timer-face" aria-live="off"><span>@TimeRemaining</span><small>@(type == FocusSessionType.Focus ? "FOCUS TIME" : "BREAK TIME")</small></div>
             <div class="timer-settings"><div class="duration-control"><label for="focus-minutes">Duration</label><input id="focus-minutes" type="number" min="1" max="240" @bind="minutes" disabled="@running" /><span>minutes</span></div><div class="duration-control"><label for="long-break-cycle">Long break every</label><input id="long-break-cycle" type="number" min="2" max="8" @bind="longBreakEvery" disabled="@running" /><span>focus cycles</span></div></div>
             <div class="timer-actions">
-                @if (!running) { <button class="focus-primary" @onclick="StartAsync">@(paused ? "Resume session" : "Start focus")</button> }
-                else { <button class="focus-primary" @onclick="PauseAsync">Pause</button> }
-                @if (running || paused) { <button class="focus-secondary" @onclick="StopAsync">Stop</button> }
-                <button class="focus-secondary" @onclick="ResetAsync">Reset</button>
+                @if (!running) { <button class="focus-primary" @onclick="StartAsync" disabled="@busy">@(paused ? "Resume session" : "Start focus")</button> }
+                else { <button class="focus-primary" @onclick="PauseAsync" disabled="@busy">Pause</button> }
+                @if (running || paused) { <button class="focus-secondary" @onclick="StopAsync" disabled="@busy">Stop</button> }
+                <button class="focus-secondary" @onclick="ResetAsync" disabled="@busy">Reset</button>
             </div>
             <div class="session-context">
                 <label for="focus-assignment">Link to an assignment <span>(optional)</span></label>
@@ -54,6 +54,7 @@
     private FocusSessionType type = FocusSessionType.Focus;
     private bool running;
     private bool paused;
+    private bool busy;
     private string error = string.Empty;
     private CancellationTokenSource? timerCancellation;
     private Task? timerTask;
@@ -64,6 +65,8 @@
     private void SelectType(FocusSessionType selected) { type=selected; minutes=selected switch { FocusSessionType.Focus=>25, FocusSessionType.ShortBreak=>5, _=>15 }; elapsed=0; paused=false; }
     private async Task StartAsync()
     {
+        if (busy) return;
+        busy=true;
         error=string.Empty;
         try
         {
@@ -73,21 +76,25 @@
             elapsed=0; running=true; paused=false; StartTicker();
         }
         catch (Exception ex) { Logger.LogWarning(ex,"Focus session could not start."); error=ex is System.ComponentModel.DataAnnotations.ValidationException ? ex.Message : "The session could not be started. Please try again."; }
+        finally { busy=false; }
     }
-    private async Task PauseAsync() { try { await Sessions.PauseAsync(); elapsed=Sessions.GetElapsedSeconds(); running=false; paused=true; } catch (Exception ex) { error="The session could not be paused."; Logger.LogError(ex,"Pause focus session failed."); } }
+    private async Task PauseAsync() { if (busy) return; busy=true; try { await Sessions.PauseAsync(); timerCancellation?.Cancel(); elapsed=Sessions.GetElapsedSeconds(); running=false; paused=true; } catch (Exception ex) { error="The session could not be paused."; Logger.LogError(ex,"Pause focus session failed."); } finally { busy=false; } }
     private async Task StopAsync()
     {
+        if (busy) return;
+        busy=true;
         timerCancellation?.Cancel();
-        try { await Sessions.EndAsync(FocusSessionStatus.Stopped); } catch (Exception ex) { Logger.LogError(ex,"Stopping focus session failed."); error="Session could not be saved. Please retry."; }
-        running=false; paused=false; elapsed=0; await RefreshStatsAsync();
+        try { await Sessions.EndAsync(FocusSessionStatus.Stopped); running=false; paused=false; elapsed=0; try { await RefreshStatsAsync(); } catch (Exception ex) { Logger.LogWarning(ex,"Focus statistics could not be refreshed after stopping."); } }
+        catch (Exception ex) { Logger.LogError(ex,"Stopping focus session failed."); running=false; paused=true; elapsed=Sessions.GetElapsedSeconds(); error="Session could not be saved. Try stopping again."; }
+        busy=false;
     }
-    private async Task ResetAsync() { timerCancellation?.Cancel(); if (running || paused) await Sessions.EndAsync(FocusSessionStatus.Stopped); elapsed=0; paused=false; running=false; error=string.Empty; }
+    private async Task ResetAsync() { if (busy) return; busy=true; try { timerCancellation?.Cancel(); if (running || paused) await Sessions.EndAsync(FocusSessionStatus.Stopped); elapsed=0; paused=false; running=false; error=string.Empty; } catch (Exception ex) { Logger.LogError(ex,"Reset focus session failed."); error="Session could not be reset. Please try again."; } finally { busy=false; } }
     private void StartTicker() { timerCancellation?.Cancel(); timerCancellation=new(); timerTask=TickAsync(timerCancellation.Token); }
     private async Task TickAsync(CancellationToken token)
     {
-        try { using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1)); while (await timer.WaitForNextTickAsync(token)) { elapsed=Sessions.GetElapsedSeconds(); if (elapsed>=minutes*60) { await Sessions.EndAsync(FocusSessionStatus.Completed,token); running=false; paused=false; cycles++; elapsed=0; SelectType(cycles%Math.Clamp(longBreakEvery,2,8)==0?FocusSessionType.LongBreak:FocusSessionType.ShortBreak); await RefreshStatsAsync(); break; } await InvokeAsync(StateHasChanged); } }
+        try { using var timer=new PeriodicTimer(TimeSpan.FromSeconds(1)); var checkpointTicks=0; while (await timer.WaitForNextTickAsync(token)) { elapsed=Sessions.GetElapsedSeconds(); if (elapsed>=minutes*60) { await Sessions.EndAsync(FocusSessionStatus.Completed,token); running=false; paused=false; cycles++; elapsed=0; SelectType(cycles%Math.Clamp(longBreakEvery,2,8)==0?FocusSessionType.LongBreak:FocusSessionType.ShortBreak); await RefreshStatsAsync(); break; } if (++checkpointTicks>=15) { checkpointTicks=0; try { await Sessions.CheckpointAsync(token); } catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; } catch (Exception ex) { Logger.LogWarning(ex,"Focus session progress checkpoint failed."); error="Session progress could not be saved yet; the timer is still running."; } } await InvokeAsync(StateHasChanged); } }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { Logger.LogError(ex,"Focus timer loop failed."); await InvokeAsync(()=>error="The timer stopped unexpectedly."); }
+        catch (Exception ex) { Logger.LogError(ex,"Focus timer loop failed."); running=false; paused=true; elapsed=Sessions.GetElapsedSeconds(); await InvokeAsync(()=>error="The timer stopped unexpectedly. Resume or stop the session to save it."); }
     }
     private async Task RefreshStatsAsync() => stats=await Sessions.GetStatisticsAsync(DateTimeOffset.Now);
     private static string FormatDuration(int seconds) => seconds < 60 ? $"{seconds}s" : $"{seconds/3600}h {(seconds%3600)/60:00}m";

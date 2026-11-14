@@ -21,7 +21,9 @@ Database services use `IDbContextFactory<AppDbContext>` and create/dispose a con
 
 The GPA demonstration formula was preserved. Assignment priority is a heuristic with visible scoring factors, not an institutional or measured prediction.
 
-## Verification status (2026-11-13)
+## Historical verification status (2026-11-13)
+
+The following entries are retained as a dated record of the earlier backend milestone. They are superseded by the current project QA report below; the old test count and migration inventory are not current.
 
 - `dotnet restore StudentPlanner.slnx`: succeeded; projects were up to date.
 - `dotnet build StudentPlanner.slnx --no-restore --verbosity minimal`: succeeded with 0 warnings and 0 errors.
@@ -30,7 +32,7 @@ The GPA demonstration formula was preserved. Assignment priority is a heuristic 
 - SQLite security verification: User A/B ownership isolation, settings separation, cross-owner CourseId rejection, Dashboard scoping, and legacy-row preservation/invisibility passed.
 - Runtime: the `http` launch profile started on `http://localhost:5048` with a unique temporary database and key directory; migrations and development seeding completed, and the persistent XML key was written. ASP.NET Core emitted its expected warning that key files are not encrypted at rest. A direct local HTTP request was denied by the execution sandbox's socket permissions.
 - Browser: a local browser tab previously failed to connect with `ERR_CONNECTION_TIMED_OUT`; interactive visual QA remains unverified. Static UI rendering and server auth flows are covered through HTTP integration tests.
-- `dotnet ef migrations list`: both checked-in migrations are pending; the default local database file was absent at verification. No migration was applied to a pre-existing user database during this task. Application startup applies pending migrations when run, unless disabled in config.
+- At that time the two then-existing checked-in migrations were pending in the temporary verification environment. Later migrations were added; see the current report below.
 
 Backend persistence, authentication HTTP flow, multi-user service authorization, and automated integration acceptance are verified. Run the documented browser checklist on the target machine to confirm interactive rendering, responsive behavior, and visual appearance.
 
@@ -38,7 +40,10 @@ Backend persistence, authentication HTTP flow, multi-user service authorization,
 
 Student 1 implemented database persistence, relational integrity, service integration, dashboard calculations, recommendations, Identity, record ownership, safe additive migrations, security tests, and backend/security documentation. No cloud services, real database resets, or commit/push operations were used.
 
-## Final academic features
-Focus Lab and Study Insights are implemented as authenticated features backed by user-scoped SQLite services and a new migration. The workload planner is deterministic and exposes capacity shortfalls. Validation status is recorded with the current test/build results after the final implementation run.
+## Current project and Focus Lab update (2026-11-14)
 
-Final feature verification: solution restore completed with all packages current; solution build succeeded with 0 warnings and 0 errors; full solution tests passed 39/39. Focus Lab and Study Insights route authorization and active `aria-current` rendering are covered by HTTP integration assertions. Runtime migrations and development startup succeeded against a separate temporary SQLite database. A browser could not connect to localhost from the in-app browser, so visual browser QA remains outstanding.
+Focus Lab and Study Insights are authenticated features backed by user-scoped SQLite services. The Focus Lab now checkpoints active elapsed seconds every 15 seconds and on pause, finalizes sessions on component/service disposal, and recovers open rows from a prior server process as `Interrupted`. Recovery preserves the last checkpoint and does not resume the timer automatically. Its recent history is bounded to eight owner-scoped rows ordered in the database using an indexed UTC tick key. An additive migration backfills this key for existing session rows.
+
+Current baseline and post-change automated results: restore succeeded; solution build succeeded with 0 warnings and 0 errors; tests passed **44/44**. The focus tests cover bounded ordered history, stale-process recovery, checkpoint persistence, disposal/idempotency, stop/complete, measured duration, pause/resume, duplicate active-session rejection across circuits, user isolation, and cross-owner assignment rejection. An integration test verifies the history sort-key migration backfill, legacy open-row finalization, and recovery behavior. The suite applies checked-in migrations only to disposable SQLite databases. No migration was run against the user's default database in this implementation session.
+
+Code coverage percentage was not measured. Browser-based visual QA, a real circuit disconnect/reconnect, other operating systems, and load/performance measurements remain unverified. See `FINAL_QA_REPORT.md` for exact statuses and the manual checklist. The repository does not contain verified full names for either student; fill those from team records before presenting.

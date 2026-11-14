@@ -29,7 +29,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : Ident
             entity.Property(session => session.OwnerId).HasMaxLength(450).IsRequired();
             entity.Property(session => session.Type).HasConversion<int>();
             entity.Property(session => session.Status).HasConversion<int>();
-            entity.HasIndex(session => new { session.OwnerId, session.StartTime });
+            entity.Property(session => session.AppInstanceId).HasMaxLength(36).IsRequired();
+            entity.HasIndex(session => new { session.OwnerId, session.StartTimeUtcTicks });
+            entity.HasIndex(session => session.OwnerId).IsUnique().HasFilter("\"EndTime\" IS NULL");
             entity.HasIndex(session => session.AssignmentId);
             entity.HasOne<ApplicationUser>().WithMany().HasForeignKey(session => session.OwnerId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne(session => session.Assignment).WithMany().HasForeignKey(session => session.AssignmentId).OnDelete(DeleteBehavior.SetNull);

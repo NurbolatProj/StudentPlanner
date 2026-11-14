@@ -175,6 +175,10 @@ public sealed class FocusSession
     [Required, StringLength(450)] public string OwnerId { get; set; } = string.Empty;
     public int? AssignmentId { get; set; }
     public DateTimeOffset StartTime { get; set; }
+    // SQLite cannot order DateTimeOffset values directly. Keep a UTC ticks key for bounded indexed history queries.
+    public long StartTimeUtcTicks { get; set; }
+    // Allows a new server process to finalize sessions left open by a prior process.
+    [Required, StringLength(36)] public string AppInstanceId { get; set; } = string.Empty;
     public DateTimeOffset? EndTime { get; set; }
     [Range(0, 86400)] public int ActualDurationSeconds { get; set; }
     public FocusSessionType Type { get; set; } = FocusSessionType.Focus;

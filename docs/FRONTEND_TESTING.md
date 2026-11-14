@@ -1,19 +1,27 @@
-# Frontend Testing
+# Frontend Testing and Manual QA
 
-## Automated tests
+## Automated checks
 
-`StudentPlanner.Tests` uses xUnit and deterministic model/service assertions. It covers GPA weighting and scale conversion, assignment CRUD, grade deletion, and email validation. Run from the repository root with `dotnet test` using the .NET 10 SDK.
+The current environment provides .NET SDK 10.0.404. Restore, build, and the xUnit suite run against `StudentPlanner.slnx` with the .NET 10 target. The suite covers GPA and service rules, database-backed CRUD, authentication endpoints, authorization and owner isolation, dashboard synchronization, Focus Lab lifecycle/history, and Study Insights logic. Exact current outcomes belong in `docs/FINAL_QA_REPORT.md` and `docs/STUDENT1_REPORT.md`; do not copy old counts into this guide.
 
-## Manual checklist
+```powershell
+dotnet restore StudentPlanner.slnx
+dotnet build StudentPlanner.slnx
+dotnet test StudentPlanner.slnx
+```
 
-- Create, update, complete and delete assignments; check dashboard counts and upcoming deadlines.
-- Create and edit a course; attempt deletion while it has assignments/grades and confirm the relationship restriction.
-- Create, update and delete grades; verify GPA under each settings scale and empty-grade behavior.
-- Create/edit/delete schedule events, navigate months, check time validation and assignment deadline projections.
-- Save settings, refresh the browser, verify theme and GPA scale remain selected.
-- Keyboard-test modal open/close, Escape handling, focus visibility and screen-reader labels.
-- Check desktop, tablet and mobile layouts in a real browser.
+No browser automation or code coverage percentage is implied by a successful test run. Use `dotnet test StudentPlanner.slnx --collect:"XPlat Code Coverage"` only when a compatible collector is installed; this repository does not currently pin Coverlet.
 
-## Verification status
+## Manual browser checklist
 
-The original target is `net10.0`. At implementation time the environment has only SDK `9.0.200`, so the target build, target test run and application startup cannot be verified here. A temporary local compatibility build may be used only as a partial syntax check; it does not establish .NET 10 compatibility. Browser/device testing has not been performed.
+- Register two accounts and verify that each sees only its own records.
+- Create, edit, complete, and delete assignments; verify Dashboard counts and recommendations refresh.
+- Create/edit courses, grades, and schedule events; verify course references, GPA, and calendar overlap validation.
+- Save settings, refresh the page, and verify stored account preferences and theme.
+- Start, pause, resume, stop, complete, and navigate away from a Focus Lab session. Verify recent history and statistics.
+- Check invalid forms, unavailable records, a database failure, and a disconnected/reconnected circuit. Confirm safe messages and recoverable form state.
+- Keyboard-test navigation and dialogs. Verify visible focus, Escape handling where supported, and that focus returns to the invoking control.
+- Review Dashboard, Calendar, Assignments, Courses, Grades, Focus Lab, Study Insights, Settings, Account, Login, and Register at 1920, 1366, 1024, 768, 375, and 320 CSS pixels.
+- Repeat key flows in supported Windows, macOS, and Linux browser combinations before claiming cross-platform compatibility.
+
+Record actual browser/device results with the date and browser version in `docs/FINAL_QA_REPORT.md`. Server-side TestServer coverage is not a substitute for visual browser testing.

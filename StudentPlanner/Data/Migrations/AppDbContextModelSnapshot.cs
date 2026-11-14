@@ -334,6 +334,11 @@ namespace StudentPlanner.Data.Migrations
                     b.Property<int>("ActualDurationSeconds")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("AppInstanceId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
                     b.Property<int?>("AssignmentId")
                         .HasColumnType("INTEGER");
 
@@ -348,6 +353,9 @@ namespace StudentPlanner.Data.Migrations
                     b.Property<DateTimeOffset>("StartTime")
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("StartTimeUtcTicks")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
@@ -358,7 +366,11 @@ namespace StudentPlanner.Data.Migrations
 
                     b.HasIndex("AssignmentId");
 
-                    b.HasIndex("OwnerId", "StartTime");
+                    b.HasIndex("OwnerId")
+                        .IsUnique()
+                        .HasFilter("\"EndTime\" IS NULL");
+
+                    b.HasIndex("OwnerId", "StartTimeUtcTicks");
 
                     b.ToTable("FocusSessions");
                 });

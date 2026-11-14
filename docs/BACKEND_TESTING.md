@@ -2,7 +2,7 @@
 
 Backend tests are in `StudentPlanner.Tests/BackendIntegrationTests.cs`; existing frontend/service tests remain in `FrontendServiceTests.cs`.
 
-Most integration tests use Microsoft.Data.Sqlite with `Data Source=:memory:` and hold the SQLite connection open for the full test lifetime. Each test applies the real checked-in EF migration. A separate file-backed test uses a uniquely named disposable SQLite file, applies migrations twice, then creates, updates, reads, and deletes course, assignment, grade, and schedule records using new factories/services. This verifies persistence across independent service/context lifetimes without touching a user database. Together these tests exercise SQLite foreign keys, unique indexes, migration metadata and provider behavior rather than relying only on EF's non-relational InMemory provider.
+Most integration tests use Microsoft.Data.Sqlite with `Data Source=:memory:` and hold the SQLite connection open for the full test lifetime. Migration-focused tests apply the real checked-in EF migrations. Feature service tests may use `EnsureCreated` against a uniquely named temporary SQLite file to isolate a focused query/state scenario; they never target a developer database. A file-backed persistence test applies migrations twice, then creates, updates, reads, and deletes records using fresh factories/services. Together these tests exercise SQLite foreign keys, unique indexes, migration metadata, and provider behavior rather than relying only on EF's non-relational InMemory provider.
 
 Coverage includes:
 
@@ -20,8 +20,9 @@ Coverage includes:
 - Dashboard counts, deadline projection, completion changes, settings scale and GPA synchronization.
 - Recommendation score, reason, completed exclusion, deterministic ordering and urgency.
 - Priority weights and scores reject negative or non-finite values.
+- Focus Lab validates monotonic elapsed time, pause/resume, stop/complete idempotency, ownership, assignment links, bounded chronological history, stale-process recovery, checkpoint preservation, and async service disposal.
 
-The integration tests do not automate interactive browser rendering. Use `docs/FRONTEND_TESTING.md` for the remaining manual browser checklist.
+The tests do not automate an actual browser disconnect/reconnect or visual rendering. The Focus Lab restart test seeds a prior process ID in disposable SQLite; it does not simulate terminating a real browser or app process.
 
 Run all tests with:
 
@@ -30,7 +31,7 @@ dotnet restore StudentPlanner.slnx
 dotnet test StudentPlanner.slnx
 ```
 
-Current verification outcomes must be recorded in `docs/STUDENT1_REPORT.md`; do not infer results from a build alone.
+Current verification outcomes must be recorded in `docs/FINAL_QA_REPORT.md` and `docs/STUDENT1_REPORT.md`; do not infer results from a build alone. Code coverage has not been measured unless a real report and percentage are added there.
 
 ## Academic feature tests
 `StudentPlanner.Tests/Features/WorkloadPlannerTests.cs` covers deadline grouping, priority ordering, deterministic allocation, scheduled capacity, overload and empty-input behavior. `FocusSessionServiceTests.cs` uses a disposable temporary SQLite file to verify persisted measured duration, pause/resume behavior, authenticated-user isolation, and rejection of another user's assignment. Do not point these tests at a developer or production database.

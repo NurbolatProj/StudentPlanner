@@ -1,6 +1,6 @@
 # Database Schema
 
-The migrations are `InitialCreate` and `AddIdentityAndUserOwnership`. Identity tables and account-specific records use the same SQLite database and `AppDbContext`.
+The checked-in migrations are `InitialCreate`, `AddIdentityAndUserOwnership`, `AddFocusSessionsAndStudyCapacity`, and `AddFocusSessionRecoveryAndHistoryKey`. Identity tables and account-specific records use the same SQLite database and `AppDbContext`. Startup migration application is enabled by default and is non-destructive; test databases are isolated from the default local database.
 
 ```mermaid
 erDiagram
@@ -12,6 +12,8 @@ erDiagram
     IDENTITY_USER ||--o{ GRADE : owns
     IDENTITY_USER ||--o{ SCHEDULE_EVENT : owns
     IDENTITY_USER ||--o| USER_PLANNER_SETTINGS : preferences
+    IDENTITY_USER ||--o{ FOCUS_SESSION : owns
+    ASSIGNMENT o|--o{ FOCUS_SESSION : optionally_links
     STUDENT {
         int Id PK
         string FullName
@@ -78,6 +80,19 @@ erDiagram
         bool ExamReminders
         bool DeadlineAlerts
         bool WeeklySummary
+        int DailyStudyCapacityMinutes
+    }
+    FOCUS_SESSION {
+        int Id PK
+        string OwnerId FK
+        int AssignmentId FK "nullable"
+        datetime StartTime
+        long StartTimeUtcTicks "indexed ordering key"
+        string AppInstanceId
+        datetime EndTime "nullable while active"
+        int ActualDurationSeconds "checkpointed"
+        int Type
+        int Status
     }
 ```
 
@@ -100,6 +115,6 @@ erDiagram
 By default the database is `%LOCALAPPDATA%/StudentPlanner/studentplanner.db`. The configured path can be absolute or relative to `%LOCALAPPDATA%/StudentPlanner`. Directory creation is handled by `DatabasePath`. No startup operation drops a database or deletes records.
 
 ## Focus Lab and workload insights
-`FocusSessions` stores the authenticated `OwnerId`, optional `AssignmentId`, start/end UTC instants, server-measured active seconds, session type, and completion state. Indexes cover `(OwnerId, StartTime)` and `AssignmentId`. Owner deletion is restricted; deleting a linked assignment sets its session reference to null.
+`FocusSessions` stores the authenticated `OwnerId`, optional `AssignmentId`, start/end UTC instants, server-measured active seconds, session type, and lifecycle status. `StartTimeUtcTicks` stores an indexed UTC ordering key because SQLite does not natively order `DateTimeOffset`; the recovery migration backfills existing rows. Indexes cover `(OwnerId, StartTimeUtcTicks)`, `AssignmentId`, and a partial unique `OwnerId` index for rows where `EndTime IS NULL`. The partial index permits at most one active session per account. Owner deletion is restricted; deleting a linked assignment sets its session reference to null. `AppInstanceId` distinguishes rows left open by an earlier application process. On the next owner-scoped statistics or start request, those rows are finalized as `Interrupted`; the last saved elapsed-seconds checkpoint is retained. Pre-migration open rows are also finalized as interrupted by the additive recovery migration before it creates the partial unique index. The Focus Lab does not automatically resume after process restart.
 
 `UserPlannerSettings.DailyStudyCapacityMinutes` adds a 30–720 minute per-user planning capacity (default 120). The new migration preserves existing data and supplies 120 minutes to existing settings rows.

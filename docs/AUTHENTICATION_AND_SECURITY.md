@@ -12,11 +12,11 @@ ASP.NET Core Identity is registered with `ApplicationUser` and the existing `App
 
 ## Route protection and current user
 
-Dashboard, Calendar, Assignments, Courses, Grades, Settings, and Account are marked `[Authorize]` and routed through `AuthorizeRouteView`. Anonymous navigation redirects to `/login` with a local return URL. `CurrentUserService` obtains the current principal from the scoped Blazor `AuthenticationStateProvider` and requires its Identity user ID. It fails closed when no authenticated ID exists.
+Dashboard, Calendar, Assignments, Courses, Grades, Settings, Account, Focus Lab, and Study Insights are marked `[Authorize]` and routed through `AuthorizeRouteView`. Anonymous navigation redirects to `/login` with a local return URL. `CurrentUserService` obtains the current principal from the scoped Blazor `AuthenticationStateProvider` and requires its Identity user ID. It fails closed when no authenticated ID exists.
 
 ## Record ownership
 
-Courses, assignments, grades, and schedule events have nullable `OwnerId` values and foreign keys to `AspNetUsers`. EF services set the owner from `ICurrentUserService` on creation and include it in every list, update, and delete query. Assignment, grade, and schedule services require linked courses to have the same owner. Calendar overlap checks and dashboard aggregates are owner-scoped. The browser never supplies an owner ID as authorization evidence. Account deletion is not exposed; owner foreign keys use restrictive deletion behavior.
+Courses, assignments, grades, schedule events, and focus sessions are tied to `AspNetUsers`; legacy academic rows may have nullable owners for preservation. EF services set the owner from `ICurrentUserService` on creation and include it in every list, update, and delete query. Assignment, grade, schedule, and focus services validate linked records against the same owner. Calendar overlap checks and dashboard aggregates are owner-scoped. The browser never supplies an owner ID as authorization evidence. Account deletion is not exposed; owner foreign keys use restrictive deletion behavior.
 
 Ownership enforcement is in the EF service layer, with relational user foreign keys and owner indexes. SQLite does not have a composite tenant foreign key for CourseId and OwnerId; callers must use the EF services, and future direct database write paths must add the same ownership validation.
 
@@ -34,4 +34,4 @@ There is no automatic first-user claim or self-service claim endpoint. To import
 
 `BackendIntegrationTests` exercises actual HTTP registration, cookie login/logout, antiforgery, password hashing/validation, anonymous route protection, user A/B isolation, cross-owner course references, dashboard scoping, settings isolation, and legacy preservation using disposable SQLite databases.
 
-This implementation has not received an external security review. Email ownership verification, password reset, email changes, MFA, distributed rate limiting, and administrator tooling are not implemented. Localhost browser QA was blocked by the execution browser's connection timeout; HTTP integration tests provide automated server-side coverage.
+This implementation has not received an external security review. Email ownership verification, password reset, email changes, MFA, distributed rate limiting, and administrator tooling are not implemented. HTTP integration tests provide server-side authentication and ownership coverage; browser behavior must be recorded separately in `FINAL_QA_REPORT.md`.
